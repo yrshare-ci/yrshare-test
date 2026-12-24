@@ -1,0 +1,56 @@
+name: yrshare-emulator
+run-name: YR Share ${{ inputs.label }} on API ${{ inputs.api-level }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      api-level:
+        description: Android API level (28 = Android 9, 30 = Android 11)
+        default: '30'
+        required: false
+      label:
+        description: Build label shown in the run name
+        default: v1.23
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Show APK under test
+        run: |
+          sha256sum app/YRShare.apk
+          ls -l app/YRShare.apk
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-boot-timeout: 900
+          script: bash test/drive.sh
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yrtest-out
+          path: out
+          retention-days: 14
