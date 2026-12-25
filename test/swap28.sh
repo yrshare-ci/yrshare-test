@@ -12,8 +12,9 @@ allow_dialogs(){
   local i w t hit
   for i in 1 2 3; do
     t=$(ui texts 2>/dev/null); hit=0
-    for w in "While using the app" "Only this time" "Allow" "OK" "السماح" "أثناء استخدام التطبيق" "موافق"; do
-      if echo "$t" | grep -q "$w"; then ui tap-text "$w" >/dev/null 2>&1 && hit=1 && sleep 2; fi
+    # The system dialog shouts its buttons on Android 9: ALLOW, not Allow.
+    for w in "ALLOW" "Allow" "While using the app" "Only this time" "OK" "السماح" "أثناء استخدام التطبيق" "موافق"; do
+      if echo "$t" | grep -qi "$w"; then ui tap-text "$w" >/dev/null 2>&1 && hit=1 && sleep 3; fi
     done
     [ "$hit" = 0 ] && break
   done
