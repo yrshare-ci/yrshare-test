@@ -71,15 +71,15 @@ def main():
         return 0
     if cmd=='tap-text':
         n=find_text(dump(), arg)
-        if not n: print('not-found', arg); return 2
+        if n is None: print('not-found', arg); return 2
         print('tapping', label(n)); tap(n); return 0
     if cmd=='tap-id':
         n=find_id(dump(), arg)
-        if not n: print('not-found', arg); return 2
+        if n is None: print('not-found', arg); return 2
         print('tapping', label(n)); tap(n); return 0
     if cmd=='has-text':
         n=find_text(dump(), arg)
-        print('yes' if n else 'no'); return 0 if n else 2
+        print('yes' if n is not None else 'no'); return 0 if n is not None else 2
     if cmd=='wait-text':
         timeout=int(sys.argv[3]) if len(sys.argv)>3 else 300
         end=time.time()+timeout
