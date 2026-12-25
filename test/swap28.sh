@@ -1,17 +1,50 @@
 #!/usr/bin/env bash
-# Android 9 only: the receiver must never try to host, and must say who does.
-set -u
-OUT=out
-mkdir -p "$OUT"
+# Android 9: the receiver must never try to host a network, and must say who does.
+# Drives the app the way a person does - launcher, taps on the screen text - because
+# the app's own activities are not exported, so `am start` is refused by the system.
+set -uo pipefail
+OUT=out; mkdir -p "$OUT"
+PKG=com.yr.share
+say(){ echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$OUT/run.log"; }
+shot(){ adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; say "shot $1"; }
+ui(){ python3 test/ui.py "$@"; }
+allow_dialogs(){
+  local i w t hit
+  for i in 1 2 3; do
+    t=$(ui texts 2>/dev/null); hit=0
+    for w in "While using the app" "Only this time" "Allow" "OK" "السماح" "أثناء استخدام التطبيق" "موافق"; do
+      if echo "$t" | grep -q "$w"; then ui tap-text "$w" >/dev/null 2>&1 && hit=1 && sleep 2; fi
+    done
+    [ "$hit" = 0 ] && break
+  done
+}
+poll_for(){ local sub="$1" to="$2" lab="$3" end i; end=$(( $(date +%s) + to )); i=0
+  while [ "$(date +%s)" -lt "$end" ]; do
+    if ui has-text "$sub" >/dev/null 2>&1; then say "seen '$sub' ($lab)"; return 0; fi
+    allow_dialogs; i=$((i+1)); sleep 5; done
+  say "timeout waiting for '$sub' ($lab)"; return 1; }
+
+say "=== device ==="
 adb wait-for-device
-adb install -r app/YRShare.apk | tee -a "$OUT/steps.txt"
+say "android $(adb shell getprop ro.build.version.sdk | tr -d '\r') - $(adb shell getprop ro.product.model | tr -d '\r')"
+adb install -r app/YRShare.apk | tee -a "$OUT/run.log"
 adb logcat -c
-adb shell am start -n com.yr.share/.ReceiveActivity > /dev/null 2>&1
-sleep 8
-adb exec-out screencap -p > "$OUT/swap.png"
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1 || true
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 8; shot 01-launch; allow_dialogs
+for i in 1 2 3 4; do
+  ui has-text "استلام" >/dev/null 2>&1 && break
+  ui tap-text "كمّل" >/dev/null 2>&1 || ui tap-text "التالي" >/dev/null 2>&1 || true
+  sleep 3; allow_dialogs
+done
+shot 02-home; ui texts > "$OUT/home.txt" 2>&1
+say "=== receive ==="
+ui tap-text "استلام" >/dev/null 2>&1 || say "receive button not found"
+sleep 6; allow_dialogs
+shot 03-receive; ui texts > "$OUT/receive.txt" 2>&1
+say "=== checks ==="
+if ui has-text "التليفون التاني" >/dev/null 2>&1; then say "PASS: the screen names the other phone as the host"; else say "FAIL: the swap-host line is missing"; fi
+if ui has-text "مش قادر يشغّل شبكة" >/dev/null 2>&1; then say "PASS: the screen says this phone cannot host"; else say "FAIL: the cannot-host line is missing"; fi
 adb logcat -d > "$OUT/logcat.txt" || true
-grep -E "FATAL EXCEPTION|ANR in com.yr.share" "$OUT/logcat.txt" > "$OUT/crash.txt" || true
-if [ -s "$OUT/crash.txt" ]; then echo "CRASH"; exit 1; fi
-if grep -q "يشغّل شبكة" "$OUT/ui.xml" 2>/dev/null; then echo "swap screen shown"; else echo "swap screen NOT found"; fi
+grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crash.txt" || true
+if [ -s "$OUT/crash.txt" ]; then say "FAIL: crash or ANR"; exit 1; fi
+say "PASS: no crash, no ANR"
