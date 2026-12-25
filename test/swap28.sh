@@ -33,8 +33,11 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 8; shot 01-launch; allow_dialogs
 for i in 1 2 3 4; do
   ui has-text "استلام" >/dev/null 2>&1 && break
-  ui tap-text "كمّل" >/dev/null 2>&1 || ui tap-text "التالي" >/dev/null 2>&1 || true
-  sleep 3; allow_dialogs
+  ui tap-id "fr_allow" >/dev/null 2>&1 || true
+  sleep 4; allow_dialogs
+  ui tap-text "استلام" >/dev/null 2>&1 && break
+  ui tap-id "fr_allow" >/dev/null 2>&1 || true
+  sleep 3
 done
 shot 02-home; ui texts > "$OUT/home.txt" 2>&1
 say "=== receive ==="
@@ -42,8 +45,9 @@ ui tap-text "استلام" >/dev/null 2>&1 || say "receive button not found"
 sleep 6; allow_dialogs
 shot 03-receive; ui texts > "$OUT/receive.txt" 2>&1
 say "=== checks ==="
-if ui has-text "التليفون التاني" >/dev/null 2>&1; then say "PASS: the screen names the other phone as the host"; else say "FAIL: the swap-host line is missing"; fi
-if ui has-text "مش قادر يشغّل شبكة" >/dev/null 2>&1; then say "PASS: the screen says this phone cannot host"; else say "FAIL: the cannot-host line is missing"; fi
+if ui has-text "التليفون ده مش قادر يشغّل شبكة" >/dev/null 2>&1; then say "PASS: the screen says this phone cannot host"; else say "FAIL: the cannot-host line is missing"; fi
+if ui has-text "التليفون التاني هو اللي يستضيف" >/dev/null 2>&1; then say "PASS: the status names the other phone as the host"; else say "FAIL: the swap-host status is missing"; fi
+if ui has-text "شغّل الهوت سبوت من التليفون التاني" >/dev/null 2>&1; then say "PASS: the one instruction is on screen"; else say "FAIL: the instruction is missing"; fi
 adb logcat -d > "$OUT/logcat.txt" || true
 grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crash.txt" || true
 if [ -s "$OUT/crash.txt" ]; then say "FAIL: crash or ANR"; exit 1; fi
