@@ -48,6 +48,8 @@ sleep 3; adb wait-for-device
 adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
 adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1
 adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1
+adb shell svc power stayon true >/dev/null 2>&1
+adb shell settings put system screen_off_timeout 3600000 >/dev/null 2>&1
 adb logcat -c >/dev/null 2>&1 || true
 shot "00-boot"
 
@@ -95,13 +97,22 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.x
 adb logcat -d -v time > "$OUT/logcat-five.txt" 2>/dev/null
 
 say "=== built-in self test: 500 MB transfer ==="
-ui tap-id st_big >/dev/null 2>&1 || ui tap-text "500" >/dev/null 2>&1
-say "tapped big test"
-sleep 15; allow_dialogs; shot "20-big-running"; snap "20-big-running"
+BEFORE=$(grep "st_status" "$OUT/11-five-result-a.txt" | head -1)
+for try in 1 2 3 4; do
+  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+  sleep 2
+  ui tap-id st_big >/dev/null 2>&1 || ui tap-text "500" >/dev/null 2>&1 || true
+  say "tapped big test (attempt $try)"
+  sleep 12; allow_dialogs
+  NOW=$(ui texts 2>/dev/null | grep "st_status" | head -1)
+  echo "attempt $try status: $NOW" >> "$OUT/big-taps.log"
+  if [ "$NOW" != "$BEFORE" ]; then say "big test started"; break; fi
+done
+shot "20-big-running"; snap "20-big-running"
 BASELINE=$(grep "st_status" "$OUT/11-five-result-a.txt" 2>/dev/null | head -1)
 say "status baseline: $BASELINE"
 for i in $(seq 1 40); do
-  sleep 30
+  sleep 20
   allow_dialogs
   ui texts > "$OUT/big-poll.txt" 2>&1
   LINE=$(grep "st_status" "$OUT/big-poll.txt" | head -1)
