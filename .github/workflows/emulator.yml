@@ -8,6 +8,10 @@ on:
         description: Android API level (28 = Android 9, 30 = Android 11)
         default: '30'
         required: false
+      script:
+        description: Driver script
+        default: test/drive.sh
+        required: false
       label:
         description: Build label shown in the run name
         default: v1.23
@@ -45,7 +49,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           emulator-boot-timeout: 900
-          script: bash test/drive.sh
+          script: bash ${{ inputs.script }}
 
       - name: Upload evidence
         if: always()
